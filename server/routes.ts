@@ -5,7 +5,11 @@ import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import OpenAI from "openai";
-import { aboutPageHtml, privacyPolicyHtml } from "./staticContent";
+import {
+  aboutPageHtml,
+  appRedirectPageHtml,
+  privacyPolicyHtml,
+} from "./staticContent";
 import { db } from "./db";
 import { analyticsEvents } from "../shared/schema";
 import { sql, countDistinct, inArray, and, or, gte, lt } from "drizzle-orm";
@@ -726,6 +730,13 @@ ${blogUrls}
   app.get(["/about", "/about/"], (_req, res) => {
     res.setHeader("Content-Type", "text/html");
     res.send(aboutPageHtml);
+  });
+
+  app.get(["/app", "/app/"], (_req, res) => {
+    res.setHeader("Content-Type", "text/html");
+    // Overrides the site-wide "index, follow" header so /app stays out of search.
+    res.setHeader("X-Robots-Tag", "noindex, follow");
+    res.send(appRedirectPageHtml);
   });
 
   app.get("/privacy", (_req, res) => {

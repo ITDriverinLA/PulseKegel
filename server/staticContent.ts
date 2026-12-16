@@ -2094,3 +2094,263 @@ export const aboutPageHtml = `<!doctype html>
 </body>
 </html>
 `;
+
+export const appRedirectPageHtml = `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Get PulseKegel</title>
+<meta name="robots" content="noindex, follow" />
+<meta name="description" content="Free to download on iPhone and Android." />
+<meta name="theme-color" content="#0B0E26" />
+
+<!-- Open Graph -->
+<meta property="og:title" content="Get PulseKegel" />
+<meta property="og:description" content="Free to download on iPhone and Android." />
+<meta property="og:type" content="website" />
+<meta property="og:url" content="https://pulsekegel.com/app" />
+<link rel="canonical" href="https://pulsekegel.com/app" />
+
+<!-- Fonts -->
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+
+<style>
+  /* =========================================================
+     PULSEKEGEL — /app LINK-IN-BIO STORE PAGE
+     Brand system shared with the /about page
+     ========================================================= */
+  :root {
+    --navy-deep: #080A20;
+    --navy: #0B0E26;
+    --navy-soft: #15183A;
+    --teal: #36E7B3;
+    --teal-dim: #1E8A6B;
+    --white: #F6F7FB;
+    --gray: #A8ACC4;
+    --gray-dim: #6B6F88;
+    --line: rgba(255, 255, 255, 0.08);
+    --line-strong: rgba(255, 255, 255, 0.14);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--navy-deep);
+    color: var(--white);
+    font-family: 'Poppins', system-ui, sans-serif;
+    font-size: 16px;
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+  }
+
+  a { color: inherit; text-decoration: none; }
+  ::selection { background: var(--teal); color: var(--navy-deep); }
+
+  .wordmark {
+    font-family: 'General Sans', 'Poppins', sans-serif;
+    font-weight: 800;
+    font-size: 20px;
+    letter-spacing: -0.01em;
+    color: var(--white);
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .wordmark .dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--teal);
+    box-shadow: 0 0 12px var(--teal);
+  }
+
+  .app-main {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 56px 24px;
+  }
+  .app-card {
+    position: relative;
+    width: 100%;
+    max-width: 520px;
+    padding: 56px 40px;
+    background: var(--navy);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    text-align: center;
+  }
+  .bracket {
+    position: absolute;
+    width: 24px;
+    height: 24px;
+    border-color: var(--teal);
+    border-style: solid;
+    border-width: 0;
+    opacity: 0.65;
+    pointer-events: none;
+  }
+  .bracket.tl { top: 14px; left: 14px; border-top-width: 2px; border-left-width: 2px; }
+  .bracket.tr { top: 14px; right: 14px; border-top-width: 2px; border-right-width: 2px; }
+  .bracket.bl { bottom: 14px; left: 14px; border-bottom-width: 2px; border-left-width: 2px; }
+  .bracket.br { bottom: 14px; right: 14px; border-bottom-width: 2px; border-right-width: 2px; }
+
+  .app-card h1 {
+    font-family: 'General Sans', 'Poppins', sans-serif;
+    font-weight: 800;
+    font-size: clamp(36px, 7vw, 56px);
+    line-height: 1.02;
+    letter-spacing: -0.025em;
+    margin: 28px 0 16px;
+  }
+  .app-card h1 .accent { color: var(--teal); }
+  .app-card .subtitle {
+    font-size: 18px;
+    color: var(--gray);
+    margin-bottom: 36px;
+  }
+
+  .store-buttons {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .store-btn {
+    display: block;
+    padding: 16px 22px;
+    border-radius: 4px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    transition: transform 0.2s, box-shadow 0.2s, background 0.2s;
+  }
+  .store-btn.primary {
+    background: var(--teal);
+    color: var(--navy-deep);
+  }
+  .store-btn.secondary {
+    background: transparent;
+    color: var(--white);
+    border: 1px solid var(--line-strong);
+  }
+  .store-btn:hover, .store-btn:focus-visible {
+    transform: translateY(-1px);
+    box-shadow: 0 0 18px rgba(54, 231, 179, 0.25);
+  }
+  .store-btn.secondary:hover, .store-btn.secondary:focus-visible {
+    border-color: var(--teal);
+    color: var(--teal);
+  }
+
+  .app-footer {
+    padding: 24px;
+    border-top: 1px solid var(--line);
+    text-align: center;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: var(--gray-dim);
+  }
+  .app-footer a { color: var(--gray); }
+  .app-footer a:hover { color: var(--teal); }
+  .app-footer .sep { margin: 0 12px; color: var(--gray-dim); }
+
+  @media (max-width: 480px) {
+    .app-card { padding: 48px 24px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .store-btn { transition: none; }
+  }
+</style>
+  <!-- Privacy-friendly analytics by Plausible -->
+  <script async src="https://plausible.io/js/pa-R6DrrA_T3Ucr4LAudvptX.js"></script>
+  <script>
+    window.plausible=window.plausible||function(){(plausible.q=plausible.q||[]).push(arguments)},plausible.init=plausible.init||function(i){plausible.o=i||{}};
+    plausible.init()
+  </script>
+  <script>
+  /* Link-in-bio: send phones straight to their store, tracking the platform first. */
+  (function () {
+    var IOS_URL = 'https://apps.apple.com/us/app/pulsekegel/id6758308054?ct=shorts_bio';
+    var ANDROID_URL = 'https://play.google.com/store/apps/details?id=com.pulsekegel.app&referrer=utm_source%3Dshorts%26utm_campaign%3Dbio';
+    var ua = navigator.userAgent || '';
+    var isIOS = /iPhone|iPad|iPod/.test(ua) ||
+      (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    var isAndroid = /Android/i.test(ua);
+    var platform = isIOS ? 'ios' : (isAndroid ? 'android' : null);
+    if (!platform) return;
+    var dest = platform === 'ios' ? IOS_URL : ANDROID_URL;
+    var navigated = false;
+    function go() {
+      if (navigated) return;
+      navigated = true;
+      window.location.replace(dest);
+    }
+    try {
+      window.plausible('App Redirect', { props: { platform: platform }, callback: go });
+    } catch (e) { /* fall through to the timeout */ }
+    setTimeout(go, 800);
+  })();
+  </script>
+</head>
+
+<body>
+
+<main class="app-main">
+  <div class="app-card">
+    <span class="bracket tl" aria-hidden="true"></span>
+    <span class="bracket tr" aria-hidden="true"></span>
+    <span class="bracket bl" aria-hidden="true"></span>
+    <span class="bracket br" aria-hidden="true"></span>
+
+    <a class="wordmark" href="https://pulsekegel.com/" aria-label="PulseKegel home">
+      <span class="dot" aria-hidden="true"></span>
+      PulseKegel
+    </a>
+
+    <h1>Get <span class="accent">PulseKegel</span></h1>
+    <p class="subtitle">Free to download on iPhone and Android.</p>
+
+    <noscript>
+      <p class="subtitle">Choose your store below.</p>
+    </noscript>
+
+    <div class="store-buttons">
+      <a id="badge-ios" class="store-btn primary" href="https://apps.apple.com/us/app/pulsekegel/id6758308054?ct=shorts_bio" rel="noopener">Download on the App Store</a>
+      <a id="badge-android" class="store-btn secondary" href="https://play.google.com/store/apps/details?id=com.pulsekegel.app&referrer=utm_source%3Dshorts%26utm_campaign%3Dbio" rel="noopener">Get it on Google Play</a>
+    </div>
+  </div>
+</main>
+
+<footer class="app-footer">
+  <a href="https://pulsekegel.com/">Home</a><span class="sep" aria-hidden="true">·</span><a href="/privacy">Privacy</a>
+</footer>
+
+<script>
+  (function () {
+    function track(id, platform) {
+      var el = document.getElementById(id);
+      if (!el) return;
+      el.addEventListener('click', function () {
+        try {
+          window.plausible('App Badge Click', { props: { platform: platform } });
+        } catch (e) { /* analytics is optional */ }
+      });
+    }
+    track('badge-ios', 'ios');
+    track('badge-android', 'android');
+  })();
+</script>
+</body>
+</html>
+`;
