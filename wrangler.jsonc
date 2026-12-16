@@ -1,0 +1,39 @@
+// Cloudflare Workers config for the pulsekegel.com site (SPEC-P10 Phase 1).
+// Free plan only: Workers + static assets. No KV/D1/R2/Durable Objects.
+// Build: npm ci && node scripts/build-cloudflare-site.mjs
+// Deploy (Workers Builds, after Ashley connects the repo): npx wrangler@4 deploy
+// Local check (no login): npx wrangler@4 dev
+{
+  "name": "pulsekegel-site",
+  "main": "cloudflare-site/worker.ts",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "assets": {
+    "directory": "./cloudflare-site/dist",
+    "binding": "ASSETS",
+    // Pages are routed by the Worker (exact Express trailing-slash rules),
+    // so asset HTML handling and the 404 fallback are off.
+    "html_handling": "none",
+    "not_found_handling": "none",
+    "run_worker_first": [
+      "/api/*",
+      "/analytics*",
+      "/manifest",
+      "/ios/*",
+      "/android/*",
+      "/_cf/*",
+      "/sitemap.xml",
+      "/robots.txt",
+      "/llms.txt"
+    ]
+  },
+  "vars": {
+    // /api/* and /analytics* go here. Phase 2 changes only this value.
+    "ORIGIN": "https://pulse-kegal.replit.app"
+  }
+  // Added ONLY at cutover (spec 1.5 step 7), after Ashley's separate go:
+  // "routes": [
+  //   { "pattern": "pulsekegel.com", "custom_domain": true },
+  //   { "pattern": "www.pulsekegel.com", "custom_domain": true }
+  // ]
+}
