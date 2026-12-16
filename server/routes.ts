@@ -20,6 +20,7 @@ import {
 } from "./security";
 import { analyticsBatchSchema, weeklyReviewSchema } from "./requestValidation";
 import { insertAnalyticsEvents, toAnalyticsRows } from "./analyticsIngest";
+import { clientIpDiag } from "./clientIpDiag";
 import { summarizeP7Day1 } from "./p7AnalyticsSummary";
 import {
   P8_WINDOW_EVENT_TYPES,
@@ -582,7 +583,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
     windowMs: 60_000,
   });
 
-  app.post("/api/analytics", analyticsRateLimit, async (req, res) => {
+  // TEMPORARY: clientIpDiag logs only when LOG_CLIENT_IP_DIAG=1 (README step 5); remove after the check.
+  app.post("/api/analytics", clientIpDiag, analyticsRateLimit, async (req, res) => {
     const parsedRequest = analyticsBatchSchema.safeParse(req.body);
     if (!parsedRequest.success) {
       res.status(400).json({ error: "Invalid analytics request" });
