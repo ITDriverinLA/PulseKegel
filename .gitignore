@@ -44,3 +44,6 @@ app-example
 
 # generated env config - tracked in git so deployment builds have the fallback keys
 # (EXPO_PUBLIC_ prefix means these are intentionally public client-side keys)
+
+# Cloudflare Workers local dev state (SPEC-P10)
+.wrangler/
