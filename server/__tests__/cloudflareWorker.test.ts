@@ -1,4 +1,5 @@
 import worker, { handleRequest, type Env } from "../../cloudflare-site/worker";
+import { isUnsafeBlogSlug } from "../blogSlug";
 
 const ASSET_FILES: Record<string, { body: string; type: string }> = {
   "/_cf/pages/index.html": { body: "<html>home</html>", type: "text/html" },
@@ -164,5 +165,40 @@ describe("cloudflare-site worker", () => {
     expect(res.headers.get("strict-transport-security")).toBe(
       "max-age=63072000; includeSubDomains",
     );
+  });
+  it("404s a decoded blog slug containing /, \\ or .. (Rev L1)", async () => {
+    const bad = [
+      "/blog/..%2F_cf%2Fpages%2Fapp",
+      "/blog/..%2f_cf%2fpages%2fapp/",
+      "/blog/%2e%2e%2f_cf%2fpages%2fapp",
+      "/blog/..%5C_cf%5Cpages%5Capp",
+      "/blog/..%2F_cf%2Fpages%2Fapp.html",
+    ];
+    for (const p of bad) {
+      const res = await handleRequest(req(p), makeEnv());
+      expect([p, res.status]).toEqual([p, 404]);
+      expect(await res.text()).toBe("Not found");
+    }
+    // Normal posts still resolve.
+    expect(
+      await (await handleRequest(req("/blog/kegels"), makeEnv())).text(),
+    ).toBe("<html>post</html>");
+  });
+});
+
+describe("isUnsafeBlogSlug", () => {
+  it("flags path separators and dot-dot, allows real slugs", () => {
+    for (const s of ["../x", "a/b", "a\\b", "..", "kegels.html/.."]) {
+      expect([s, isUnsafeBlogSlug(s)]).toEqual([s, true]);
+    }
+    for (const s of [
+      "kegels",
+      "best-kegel-app-for-men",
+      "3-minute-pelvic-floor-routine-men",
+      "missing.html",
+      ".hidden",
+    ]) {
+      expect([s, isUnsafeBlogSlug(s)]).toEqual([s, false]);
+    }
   });
 });

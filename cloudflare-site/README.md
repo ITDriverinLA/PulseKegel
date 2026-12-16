@@ -47,16 +47,74 @@ afterwards; don't commit those changes from a Cloudflare build.
 4. **First deploy** goes to `pulsekegel-site.<account>.workers.dev` only. Wren
    then runs `node scripts/cloudflare-parity.mjs --candidate https://pulsekegel-site.<account>.workers.dev`
    and Quinn reviews the results.
-5. **Nameserver switch** (separate go): lower TTLs at Name.com ≥24 h ahead if
+5. **REQUIRED pre-cutover check: real client IP behind the Worker (Rev M1).**
+   Do this on the `*.workers.dev` preview, **before** the nameserver switch
+   in step 6. Express runs `trust proxy 1` and keys the per-IP rate limits
+   (`/api/analytics`, `/api/weekly-review`) on `req.ip`. The Worker sends
+   `X-Forwarded-For: <CF-Connecting-IP>`. If Replit's front end then appends
+   the Worker's egress IP, `req.ip` becomes a Cloudflare address and every
+   user shares a few rate-limit buckets (dropped analytics, false 429s).
+   This PR does not change the Express trust logic.
+   1. Express does not log `req.ip` today. To see it, Torque adds a tiny,
+      temporary, env-gated diagnostic in his app PR (through Rev): only when
+      an env var such as `LOG_CLIENT_IP_DIAG=1` is set on Replit, log
+      `req.ip` and the raw `X-Forwarded-For` header for `POST /api/analytics`.
+      It is removed again after the check. Nothing is added in this PR.
+   2. Send one harmless request through the preview from **two different
+      networks** (for example home Wi-Fi, and a phone on mobile data), and
+      note each network's public IP (`curl -s https://www.cloudflare.com/cdn-cgi/trace | grep '^ip='`):
+      ```sh
+      curl -s -o /dev/null -w '%{http_code}\n' -X POST \
+        -H 'content-type: application/json' --data '{}' \
+        https://pulsekegel-site.<account>.workers.dev/api/analytics
+      ```
+      (An empty body is rejected before any write.)
+   3. In the Replit logs, compare `req.ip` and the raw XFF for those two
+      requests with the two public IPs. Also send the same request straight
+      to `https://pulse-kegal.replit.app/api/analytics` from one network as a
+      baseline.
+   - **Pass:** `req.ip` is the real client IP for each request, and the two
+     networks show two different `req.ip` values.
+   - **Fail (collapsed):** `req.ip` is a Cloudflare IP or the same value for
+     both networks. **Do not switch nameservers** until a server fix lands
+     through Torque's app PR and Rev's review: the Worker sends a
+     shared-secret header, and Express trusts `X-Forwarded-For` only when
+     that header is present (so direct-to-Replit callers still cannot spoof
+     their IP). Then repeat this check.
+   Record the result (pass/fail, the IPs seen) for Quinn's review.
+6. **Nameserver switch** (separate go): lower TTLs at Name.com ≥24 h ahead if
    not already 300, then set the two Cloudflare nameservers at Name.com. The
    site is still on Replit at this point. Test email to/from info@.
-6. **Cutover** (separate go): attach custom domains `pulsekegel.com` and
+7. **Cutover** (separate go): attach custom domains `pulsekegel.com` and
    `www.pulsekegel.com` to the Worker (or uncomment `routes` in
-   `wrangler.jsonc`), turn on *Always Use HTTPS*. Recommended: a free
-   *Single Redirect* rule `www.pulsekegel.com/*` → `https://pulsekegel.com/${1}`
-   (301, keep query) so www image/blog-file URLs redirect too; the Worker already
-   redirects every www request it sees, but static files are served before the
-   Worker runs.
+   `wrangler.jsonc`), turn on *Always Use HTTPS*.
+8. **REQUIRED at cutover: www → apex redirect rule for static files (Rev M2).**
+   Static files (`/assets/*`, `/blog/<slug>.html`, `/favicon.png`,
+   `/sounds/*`, images) are served before the Worker runs, so the Worker's
+   www → apex 301 does not see them and www would return 200 for them.
+   (`run_worker_first` is deliberately not widened: every asset request would
+   then count against the free plan's 100k Worker requests per day.) Add the
+   free **Single Redirect** rule (Rules → Overview → Create rule → Redirect
+   Rule; the Free plan includes it):
+   - Rule name: `www to apex`
+   - When incoming requests match: *Custom filter expression*,
+     `(http.host eq "www.pulsekegel.com")`
+   - Then: URL redirect, **Dynamic**, expression
+     `concat("https://pulsekegel.com", http.request.uri.path)`
+   - Status code: **301**, **Preserve query string: on**
+   - Deploy.
+   Verify (each must be `301` with the apex `location`, query kept):
+   ```sh
+   curl -sI 'https://www.pulsekegel.com/favicon.png?x=1' | grep -iE '^(HTTP|location)'
+   # HTTP/2 301
+   # location: https://pulsekegel.com/favicon.png?x=1
+   curl -sI 'https://www.pulsekegel.com/blog/?utm_source=t' | grep -iE '^(HTTP|location)'
+   # HTTP/2 301
+   # location: https://pulsekegel.com/blog/?utm_source=t
+   curl -sI 'https://www.pulsekegel.com/assets/' | grep -iE '^(HTTP|location)'
+   curl -sI 'https://pulsekegel.com/favicon.png' | grep -iE '^HTTP'   # 200, apex unchanged
+   ```
+   The Worker's own www branch stays as a backstop for non-asset paths.
 
 ## Rollback
 

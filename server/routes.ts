@@ -46,6 +46,7 @@ import {
   discoverBlogPosts,
   type BlogPost as SiteBlogPost,
 } from "./siteFiles";
+import { isUnsafeBlogSlug } from "./blogSlug";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -503,6 +504,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.get("/blog/:slug", (req, res) => {
     const slug = req.params.slug;
+    // Rev L1: the decoded slug must be a single file name.
+    if (isUnsafeBlogSlug(slug)) {
+      return res.status(404).send("Not found");
+    }
     if (slug.endsWith(".html")) {
       return res.redirect(301, `/blog/${slug.replace(".html", "")}`);
     }

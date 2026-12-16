@@ -20,6 +20,8 @@
  * Free Workers plan only: no KV, D1, R2, Durable Objects or paid features.
  */
 
+import { isUnsafeBlogSlug } from "../server/blogSlug";
+
 interface AssetFetcher {
   fetch(input: Request | string, init?: RequestInit): Promise<Response>;
 }
@@ -282,6 +284,14 @@ export async function handleRequest(
       slug = decodeURIComponent(slug);
     } catch {
       // keep the raw value
+    }
+    // Rev L1: a decoded slug with a path separator or ".." could point
+    // serveAsset at files outside /blog/ (e.g. ..%2F_cf%2Fpages%2Fapp).
+    if (isUnsafeBlogSlug(slug)) {
+      return new Response("Not found", {
+        status: 404,
+        headers: { "Content-Type": HTML, "X-Robots-Tag": INDEX },
+      });
     }
     if (slug.endsWith(".html")) {
       return expressRedirect("/blog/" + slug.replace(".html", ""));
