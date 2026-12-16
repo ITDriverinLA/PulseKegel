@@ -30,6 +30,13 @@ export interface Env {
   ASSETS: AssetFetcher;
   /** Origin for /api/* and /analytics*, e.g. https://pulse-kegal.replit.app */
   ORIGIN: string;
+  /**
+   * Shared secret with Replit (same value as PK_PROXY_SECRET in Replit
+   * Secrets / Production app secrets). Set with `wrangler secret put PK_PROXY_SECRET`.
+   * When unset, proxied requests carry no x-pk-* headers and Express falls
+   * back to X-Forwarded-For.
+   */
+  PK_PROXY_SECRET?: string;
 }
 
 const APEX = "pulsekegel.com";
@@ -166,6 +173,14 @@ async function proxyToOrigin(request: Request, env: Env): Promise<Response> {
   // for the per-IP rate limits on /api/analytics and /api/weekly-review.
   const clientIp = request.headers.get("cf-connecting-ip");
   if (clientIp) headers.set("x-forwarded-for", clientIp);
+  // Per-visitor rate limiting on Replit (server/clientIp.ts): never let a
+  // visitor supply the proxy headers themselves.
+  headers.delete("x-pk-client-ip");
+  headers.delete("x-pk-proxy-secret");
+  if (env.PK_PROXY_SECRET && clientIp) {
+    headers.set("x-pk-client-ip", clientIp);
+    headers.set("x-pk-proxy-secret", env.PK_PROXY_SECRET);
+  }
   headers.set("x-forwarded-host", url.host);
   headers.set("x-forwarded-proto", url.protocol.replace(":", ""));
   const hasBody = request.method !== "GET" && request.method !== "HEAD";

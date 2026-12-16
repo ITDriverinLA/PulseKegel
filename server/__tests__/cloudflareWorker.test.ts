@@ -202,3 +202,55 @@ describe("isUnsafeBlogSlug", () => {
     }
   });
 });
+
+describe("cloudflare-site worker: proxy client-IP headers (SPEC-P10 step 5)", () => {
+  const WORKER_SECRET = "w".repeat(40);
+  const spoofed = {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      "cf-connecting-ip": "203.0.113.5",
+      "x-pk-client-ip": "192.0.2.66",
+      "x-pk-proxy-secret": "visitor-guess",
+    },
+    body: "{}",
+  };
+
+  it("strips visitor-sent x-pk-* headers and omits them when no secret is set", async () => {
+    for (const path of ["/api/analytics", "/analytics/event"]) {
+      await handleRequest(req(path, spoofed), makeEnv());
+    }
+    expect(proxied).toHaveLength(2);
+    for (const p of proxied) {
+      expect(p.headers.has("x-pk-client-ip")).toBe(false);
+      expect(p.headers.has("x-pk-proxy-secret")).toBe(false);
+    }
+  });
+
+  it("replaces visitor-sent x-pk-* headers with CF-Connecting-IP and the secret when set", async () => {
+    const env = { ...makeEnv(), PK_PROXY_SECRET: WORKER_SECRET };
+    for (const path of [
+      "/api/analytics",
+      "/api/sync/auth",
+      "/analytics/event",
+    ]) {
+      await handleRequest(req(path, spoofed), env);
+    }
+    expect(proxied).toHaveLength(3);
+    for (const p of proxied) {
+      expect(p.headers.get("x-pk-client-ip")).toBe("203.0.113.5");
+      expect(p.headers.get("x-pk-proxy-secret")).toBe(WORKER_SECRET);
+      expect(p.headers.get("x-forwarded-for")).toBe("203.0.113.5");
+    }
+  });
+
+  it("strips visitor-sent x-pk-* headers on proxied Expo manifest requests too", async () => {
+    await handleRequest(
+      req("/", { headers: { ...spoofed.headers, "expo-platform": "ios" } }),
+      makeEnv(),
+    );
+    expect(proxied).toHaveLength(1);
+    expect(proxied[0].headers.has("x-pk-client-ip")).toBe(false);
+    expect(proxied[0].headers.has("x-pk-proxy-secret")).toBe(false);
+  });
+});
