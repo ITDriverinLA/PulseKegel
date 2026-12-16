@@ -49,6 +49,15 @@ afterwards; don't commit those changes from a Cloudflare build.
 4. **First deploy** goes to `pulsekegel-site.<account>.workers.dev` only. Wren
    then runs `node scripts/cloudflare-parity.mjs --candidate https://pulsekegel-site.<account>.workers.dev`
    and Quinn reviews the results.
+   - **Result (Dec 16, 2026, `pulsekegel-site.ashmason-us.workers.dev`, main 1e5f36c):**
+     146/174 identical; Quinn accepted. The 28 differences are all direct
+     `/blog/*.html` file URLs (`/blog/index.html` and the post files) served as
+     static assets with `content-type: text/html` instead of
+     `text/html; charset=utf-8`. Bodies are byte-identical, every page declares
+     `<meta charset="utf-8">`, and the clean URLs (`/blog/`, `/blog/<slug>`)
+     match live. Known and accepted; not a cutover blocker. Double-encoded
+     traversal paths (e.g. `/blog/..%2F..%2Fetc`) get 400 from Cloudflare before
+     the Worker runs, where live returns 404/302 (also accepted).
 5. **REQUIRED pre-cutover check: real client IP behind the Worker (Rev M1).**
    Do this on the `*.workers.dev` preview, **before** the nameserver switch
    in step 6. Express runs `trust proxy 1` and keys the per-IP rate limits
