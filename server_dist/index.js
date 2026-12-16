@@ -10,8 +10,8 @@ import express2 from "express";
 // server/routes.ts
 import express from "express";
 import { createServer } from "node:http";
-import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
-import { join, dirname, resolve } from "node:path";
+import { existsSync as existsSync2, readFileSync as readFileSync2 } from "node:fs";
+import { join as join2, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import OpenAI from "openai";
 
@@ -3450,6 +3450,22 @@ async function ensureAnalyticsP6Columns(pool2) {
   }
 }
 
+// server/clientIpDiag.ts
+var clientIpDiag = (req, _res, next) => {
+  if (process.env.LOG_CLIENT_IP_DIAG === "1") {
+    console.log(
+      "[client-ip-diag]",
+      JSON.stringify({
+        ip: req.ip,
+        xff: req.get("x-forwarded-for") ?? null,
+        cfConnectingIp: req.get("cf-connecting-ip") ?? null,
+        ips: req.ips
+      })
+    );
+  }
+  next();
+};
+
 // server/p7AnalyticsSummary.ts
 function resolveP7Cutoff(cutoffIso, earliestShownMs) {
   const raw = typeof cutoffIso === "string" ? cutoffIso.trim() : "";
@@ -4763,30 +4779,9 @@ function registerSyncRoutes(app2) {
   );
 }
 
-// server/routes.ts
-var __filename = fileURLToPath(import.meta.url);
-var __dirname = dirname(__filename);
-var APP_VERSION = "0.0.0";
-try {
-  const appJson = JSON.parse(
-    readFileSync(join(process.cwd(), "app.json"), "utf8")
-  );
-  APP_VERSION = appJson?.expo?.extra?.minimumVersion ?? appJson?.expo?.version ?? "0.0.0";
-} catch {
-}
-var analyticsDashboardHtml = "";
-try {
-  analyticsDashboardHtml = readFileSync(
-    join(__dirname, "templates", "analytics-dashboard.html"),
-    "utf8"
-  );
-} catch {
-  analyticsDashboardHtml = "<h1>Analytics dashboard template not found.</h1>";
-}
-var openai = new OpenAI({
-  apiKey: process.env.AI_INTEGRATIONS_OPENAI_API_KEY,
-  baseURL: process.env.AI_INTEGRATIONS_OPENAI_BASE_URL
-});
+// server/siteFiles.ts
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { join } from "node:path";
 function readLastmod(filePath) {
   try {
     const firstLine = readFileSync(filePath, "utf8").split("\n")[0].trim();
@@ -4797,8 +4792,6 @@ function readLastmod(filePath) {
   }
   return statSync(filePath).mtime.toISOString().slice(0, 10);
 }
-var BLOG_SLUGS_TTL_MS = parseInt(process.env.BLOG_SLUGS_TTL_MS ?? "", 10) || 5 * 60 * 1e3;
-var blogSlugsCache = null;
 function readBlogTitle(filePath, slug) {
   try {
     const html = readFileSync(filePath, "utf8");
@@ -4829,18 +4822,7 @@ function readBlogDescription(filePath) {
   }
   return "";
 }
-function invalidateSitemapCache() {
-  blogSlugsCache = null;
-}
-function discoverBlogSlugs() {
-  const now = Date.now();
-  if (blogSlugsCache && now < blogSlugsCache.expiresAt) {
-    return blogSlugsCache.slugs;
-  }
-  const blogDirs = [
-    join(process.cwd(), "static-build", "blog"),
-    join(process.cwd(), "blog-content")
-  ];
+function discoverBlogPosts(blogDirs) {
   const seen = /* @__PURE__ */ new Set();
   const slugs = [];
   for (const dir of blogDirs) {
@@ -4863,6 +4845,169 @@ function discoverBlogSlugs() {
     }
   }
   slugs.sort((a, b) => a.slug.localeCompare(b.slug));
+  return slugs;
+}
+function buildLlmsTxt(posts) {
+  const blogLines = [
+    "- Blog index: https://pulsekegel.com/blog",
+    ...posts.map(({ slug, title, description }) => {
+      const suffix = description ? ` (${description})` : "";
+      return `- ${title}: https://pulsekegel.com/blog/${slug}${suffix}`;
+    })
+  ].join("\n");
+  return `# PulseKegel
+
+> PulseKegel is an iOS and Android app that guides men and women through daily pelvic floor (Kegel) workouts using a 12-week progressive program, real-time visual cues, and haptic feedback. Workouts take 5\u201310 minutes a day with no equipment.
+
+## App
+
+- Platforms: iOS (https://apps.apple.com/us/app/pulsekegel/id6758308054) and Android (https://play.google.com/store/apps/details?id=com.pulsekegel.app)
+- Free 7-day trial, then subscription
+
+## Program Structure
+
+- 12-week program divided into four phases: Control (weeks 1\u20132), Strength (weeks 3\u20136), Power (weeks 7\u201310), Maintenance (weeks 11\u201312)
+- 7 exercise types: slow holds, quick flicks, elevator kegels, reverse kegels, contract-relax, breathing coordination, block rests
+- Rest days include optional 5-minute guided breathwork sessions (Calm & Reset, Energize & Focus, Pelvic Floor Connect)
+- Workouts: 3\u201310 minutes depending on week
+
+## Key Features
+
+- Real-time SQUEEZE / REST / BREATHE visual cues with LED power bar and circular progress ring
+- Haptic feedback tuned per exercise type and intensity
+- Progress tracking: streak counter, calendar view, 19 achievement badges
+- AI-generated weekly progress insights
+- Configurable daily reminder notifications
+- Recovery mode for reduced-intensity sessions
+- Sound effects and optional ambient audio during workouts
+- Light and dark themes
+
+## Who It Is For
+
+- Men who want to improve bladder control, core coordination, or recovery after prostate surgery
+- Men who have never been shown how to locate or train the pelvic floor
+- Women who want guided pelvic floor training with female anatomy instruction
+- Partners who want to understand why pelvic floor training matters for men
+- Anyone following a structured, progressive approach to pelvic floor fitness
+
+## Blog & Resources
+
+${blogLines}
+
+## Links
+
+- Website: https://pulsekegel.com/
+- About: https://pulsekegel.com/about
+- Partner guide: https://pulsekegel.com/for-partners
+- Privacy policy: https://pulsekegel.com/privacy
+- Sitemap: https://pulsekegel.com/sitemap.xml
+`;
+}
+function buildRobotsTxt() {
+  return `User-agent: *
+Allow: /
+Disallow: /api/
+
+Sitemap: https://pulsekegel.com/sitemap.xml
+
+# AI index: https://pulsekegel.com/llms.txt
+`;
+}
+function buildSitemapXml(posts, today) {
+  const staticUrls = `  <url>
+    <loc>https://pulsekegel.com/</loc>
+    <lastmod>${today}</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>1.0</priority>
+  </url>
+  <url>
+    <loc>https://pulsekegel.com/about</loc>
+    <lastmod>${today}</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.5</priority>
+  </url>
+  <url>
+    <loc>https://pulsekegel.com/privacy</loc>
+    <lastmod>${today}</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.3</priority>
+  </url>
+  <url>
+    <loc>https://pulsekegel.com/blog/</loc>
+    <lastmod>${today}</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://pulsekegel.com/music</loc>
+    <lastmod>${today}</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.5</priority>
+  </url>
+  <url>
+    <loc>https://pulsekegel.com/for-partners</loc>
+    <lastmod>${today}</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.7</priority>
+  </url>`;
+  const blogUrls = posts.map(
+    ({ slug, lastmod }) => `  <url>
+    <loc>https://pulsekegel.com/blog/${slug}</loc>
+    <lastmod>${lastmod}</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.6</priority>
+  </url>`
+  ).join("\n");
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+${staticUrls}
+${blogUrls}
+</urlset>`;
+}
+
+// server/blogSlug.ts
+function isUnsafeBlogSlug(slug) {
+  return slug.includes("/") || slug.includes("\\") || slug.includes("..");
+}
+
+// server/routes.ts
+var __filename = fileURLToPath(import.meta.url);
+var __dirname = dirname(__filename);
+var APP_VERSION = "0.0.0";
+try {
+  const appJson = JSON.parse(
+    readFileSync2(join2(process.cwd(), "app.json"), "utf8")
+  );
+  APP_VERSION = appJson?.expo?.extra?.minimumVersion ?? appJson?.expo?.version ?? "0.0.0";
+} catch {
+}
+var analyticsDashboardHtml = "";
+try {
+  analyticsDashboardHtml = readFileSync2(
+    join2(__dirname, "templates", "analytics-dashboard.html"),
+    "utf8"
+  );
+} catch {
+  analyticsDashboardHtml = "<h1>Analytics dashboard template not found.</h1>";
+}
+var openai = new OpenAI({
+  apiKey: process.env.AI_INTEGRATIONS_OPENAI_API_KEY,
+  baseURL: process.env.AI_INTEGRATIONS_OPENAI_BASE_URL
+});
+var BLOG_SLUGS_TTL_MS = parseInt(process.env.BLOG_SLUGS_TTL_MS ?? "", 10) || 5 * 60 * 1e3;
+var blogSlugsCache = null;
+function invalidateSitemapCache() {
+  blogSlugsCache = null;
+}
+function discoverBlogSlugs() {
+  const now = Date.now();
+  if (blogSlugsCache && now < blogSlugsCache.expiresAt) {
+    return blogSlugsCache.slugs;
+  }
+  const slugs = discoverBlogPosts([
+    join2(process.cwd(), "static-build", "blog"),
+    join2(process.cwd(), "blog-content")
+  ]);
   blogSlugsCache = { slugs, expiresAt: now + BLOG_SLUGS_TTL_MS };
   return slugs;
 }
@@ -5130,12 +5275,12 @@ async function registerRoutes(app2) {
   );
   app2.get("/favicon.png", (_req, res) => {
     const paths = [
-      join(__dirname, "public", "favicon.png"),
-      join(__dirname, "..", "server", "public", "favicon.png"),
-      join(process.cwd(), "server", "public", "favicon.png")
+      join2(__dirname, "public", "favicon.png"),
+      join2(__dirname, "..", "server", "public", "favicon.png"),
+      join2(process.cwd(), "server", "public", "favicon.png")
     ];
     for (const p of paths) {
-      if (existsSync(p)) {
+      if (existsSync2(p)) {
         return res.sendFile(p);
       }
     }
@@ -5143,12 +5288,12 @@ async function registerRoutes(app2) {
   });
   app2.get("/pulsekegel-infographic.jpg", (_req, res) => {
     const paths = [
-      join(__dirname, "public", "pulsekegel-infographic.jpg"),
-      join(__dirname, "..", "server", "public", "pulsekegel-infographic.jpg"),
-      join(process.cwd(), "server", "public", "pulsekegel-infographic.jpg")
+      join2(__dirname, "public", "pulsekegel-infographic.jpg"),
+      join2(__dirname, "..", "server", "public", "pulsekegel-infographic.jpg"),
+      join2(process.cwd(), "server", "public", "pulsekegel-infographic.jpg")
     ];
     for (const p of paths) {
-      if (existsSync(p)) {
+      if (existsSync2(p)) {
         res.setHeader("Content-Type", "image/jpeg");
         res.setHeader("Cache-Control", "public, max-age=31536000");
         return res.sendFile(p);
@@ -5157,165 +5302,59 @@ async function registerRoutes(app2) {
     res.status(404).send("Not found");
   });
   app2.get("/llms.txt", (_req, res) => {
-    const blogPosts = discoverBlogSlugs();
-    const blogLines = [
-      "- Blog index: https://pulsekegel.com/blog",
-      ...blogPosts.map(({ slug, title, description }) => {
-        const suffix = description ? ` (${description})` : "";
-        return `- ${title}: https://pulsekegel.com/blog/${slug}${suffix}`;
-      })
-    ].join("\n");
     res.setHeader("Content-Type", "text/plain; charset=utf-8");
-    res.send(`# PulseKegel
-
-> PulseKegel is an iOS and Android app that guides men and women through daily pelvic floor (Kegel) workouts using a 12-week progressive program, real-time visual cues, and haptic feedback. Workouts take 5\u201310 minutes a day with no equipment.
-
-## App
-
-- Platforms: iOS (https://apps.apple.com/us/app/pulsekegel/id6758308054) and Android (https://play.google.com/store/apps/details?id=com.pulsekegel.app)
-- Free 7-day trial, then subscription
-
-## Program Structure
-
-- 12-week program divided into four phases: Control (weeks 1\u20132), Strength (weeks 3\u20136), Power (weeks 7\u201310), Maintenance (weeks 11\u201312)
-- 7 exercise types: slow holds, quick flicks, elevator kegels, reverse kegels, contract-relax, breathing coordination, block rests
-- Rest days include optional 5-minute guided breathwork sessions (Calm & Reset, Energize & Focus, Pelvic Floor Connect)
-- Workouts: 3\u201310 minutes depending on week
-
-## Key Features
-
-- Real-time SQUEEZE / REST / BREATHE visual cues with LED power bar and circular progress ring
-- Haptic feedback tuned per exercise type and intensity
-- Progress tracking: streak counter, calendar view, 19 achievement badges
-- AI-generated weekly progress insights
-- Configurable daily reminder notifications
-- Recovery mode for reduced-intensity sessions
-- Sound effects and optional ambient audio during workouts
-- Light and dark themes
-
-## Who It Is For
-
-- Men who want to improve bladder control, core coordination, or recovery after prostate surgery
-- Men who have never been shown how to locate or train the pelvic floor
-- Women who want guided pelvic floor training with female anatomy instruction
-- Partners who want to understand why pelvic floor training matters for men
-- Anyone following a structured, progressive approach to pelvic floor fitness
-
-## Blog & Resources
-
-${blogLines}
-
-## Links
-
-- Website: https://pulsekegel.com/
-- About: https://pulsekegel.com/about
-- Partner guide: https://pulsekegel.com/for-partners
-- Privacy policy: https://pulsekegel.com/privacy
-- Sitemap: https://pulsekegel.com/sitemap.xml
-`);
+    res.send(buildLlmsTxt(discoverBlogSlugs()));
   });
   app2.get("/robots.txt", (_req, res) => {
     res.setHeader("Content-Type", "text/plain");
-    res.send(`User-agent: *
-Allow: /
-Disallow: /api/
-
-Sitemap: https://pulsekegel.com/sitemap.xml
-
-# AI index: https://pulsekegel.com/llms.txt
-`);
+    res.send(buildRobotsTxt());
   });
   app2.get("/sitemap.xml", (_req, res) => {
     const today = (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
-    const staticUrls = `  <url>
-    <loc>https://pulsekegel.com/</loc>
-    <lastmod>${today}</lastmod>
-    <changefreq>weekly</changefreq>
-    <priority>1.0</priority>
-  </url>
-  <url>
-    <loc>https://pulsekegel.com/about</loc>
-    <lastmod>${today}</lastmod>
-    <changefreq>monthly</changefreq>
-    <priority>0.5</priority>
-  </url>
-  <url>
-    <loc>https://pulsekegel.com/privacy</loc>
-    <lastmod>${today}</lastmod>
-    <changefreq>monthly</changefreq>
-    <priority>0.3</priority>
-  </url>
-  <url>
-    <loc>https://pulsekegel.com/blog/</loc>
-    <lastmod>${today}</lastmod>
-    <changefreq>weekly</changefreq>
-    <priority>0.7</priority>
-  </url>
-  <url>
-    <loc>https://pulsekegel.com/music</loc>
-    <lastmod>${today}</lastmod>
-    <changefreq>monthly</changefreq>
-    <priority>0.5</priority>
-  </url>
-  <url>
-    <loc>https://pulsekegel.com/for-partners</loc>
-    <lastmod>${today}</lastmod>
-    <changefreq>monthly</changefreq>
-    <priority>0.7</priority>
-  </url>`;
-    const blogUrls = discoverBlogSlugs().map(
-      ({ slug, lastmod }) => `  <url>
-    <loc>https://pulsekegel.com/blog/${slug}</loc>
-    <lastmod>${lastmod}</lastmod>
-    <changefreq>monthly</changefreq>
-    <priority>0.6</priority>
-  </url>`
-    ).join("\n");
     res.setHeader("Content-Type", "application/xml");
-    res.send(`<?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-${staticUrls}
-${blogUrls}
-</urlset>`);
+    res.send(buildSitemapXml(discoverBlogSlugs(), today));
   });
   app2.get(["/blog", "/blog/"], (_req, res) => {
-    const blogIndex = join(process.cwd(), "static-build", "blog", "index.html");
-    if (existsSync(blogIndex)) {
+    const blogIndex = join2(process.cwd(), "static-build", "blog", "index.html");
+    if (existsSync2(blogIndex)) {
       return res.sendFile(blogIndex);
     }
     res.status(404).send("Not found");
   });
   app2.get("/blog/:slug", (req, res) => {
     const slug = req.params.slug;
+    if (isUnsafeBlogSlug(slug)) {
+      return res.status(404).send("Not found");
+    }
     if (slug.endsWith(".html")) {
       return res.redirect(301, `/blog/${slug.replace(".html", "")}`);
     }
-    const staticPath = join(
+    const staticPath = join2(
       process.cwd(),
       "static-build",
       "blog",
       `${slug}.html`
     );
-    if (existsSync(staticPath)) {
+    if (existsSync2(staticPath)) {
       return res.sendFile(staticPath);
     }
-    const contentPath = join(process.cwd(), "blog-content", `${slug}.html`);
-    if (existsSync(contentPath)) {
+    const contentPath = join2(process.cwd(), "blog-content", `${slug}.html`);
+    if (existsSync2(contentPath)) {
       return res.sendFile(contentPath);
     }
     res.status(404).send("Not found");
   });
   app2.get("/music", (_req, res) => {
-    const musicPagePath = join(__dirname, "templates", "music-page.html");
-    if (existsSync(musicPagePath)) {
+    const musicPagePath = join2(__dirname, "templates", "music-page.html");
+    if (existsSync2(musicPagePath)) {
       res.setHeader("Content-Type", "text/html; charset=utf-8");
       return res.sendFile(musicPagePath);
     }
     res.status(404).send("Not found");
   });
   app2.get(["/for-partners", "/for-partners/"], (_req, res) => {
-    const partnersPagePath = join(__dirname, "templates", "partners-page.html");
-    if (existsSync(partnersPagePath)) {
+    const partnersPagePath = join2(__dirname, "templates", "partners-page.html");
+    if (existsSync2(partnersPagePath)) {
       res.setHeader("Content-Type", "text/html; charset=utf-8");
       return res.sendFile(partnersPagePath);
     }
@@ -5350,7 +5389,7 @@ ${blogUrls}
     maxRequests: 60,
     windowMs: 6e4
   });
-  app2.post("/api/analytics", analyticsRateLimit, async (req, res) => {
+  app2.post("/api/analytics", clientIpDiag, analyticsRateLimit, async (req, res) => {
     const parsedRequest = analyticsBatchSchema.safeParse(req.body);
     if (!parsedRequest.success) {
       res.status(400).json({ error: "Invalid analytics request" });
