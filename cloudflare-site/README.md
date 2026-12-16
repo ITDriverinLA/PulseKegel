@@ -44,6 +44,8 @@ afterwards; don't commit those changes from a Cloudflare build.
    - Build variable: `NODE_VERSION=22`
    - Production branch: `main` (only after this PR is merged; before that, use
      this branch for a preview).
+   - **Auto-deploy must be on for the production branch** (Workers Builds
+     redeploys on every push to `main`). See "Sitemap freshness" below.
 4. **First deploy** goes to `pulsekegel-site.<account>.workers.dev` only. Wren
    then runs `node scripts/cloudflare-parity.mjs --candidate https://pulsekegel-site.<account>.workers.dev`
    and Quinn reviews the results.
@@ -77,10 +79,14 @@ afterwards; don't commit those changes from a Cloudflare build.
      networks show two different `req.ip` values.
    - **Fail (collapsed):** `req.ip` is a Cloudflare IP or the same value for
      both networks. **Do not switch nameservers** until a server fix lands
-     through Torque's app PR and Rev's review: the Worker sends a
-     shared-secret header, and Express trusts `X-Forwarded-For` only when
-     that header is present (so direct-to-Replit callers still cannot spoof
-     their IP). Then repeat this check.
+     through Torque's app PR and Rev's review. The fix: the Worker sends the
+     visitor's IP (`CF-Connecting-IP`) in its own header, together with a
+     shared-secret header, and Express uses that IP for rate limiting only
+     when the secret matches. Callers that reach `pulse-kegal.replit.app`
+     directly cannot supply the secret, so they still cannot spoof their IP.
+     **`trust proxy` must NOT be raised to 2:** anyone calling
+     `replit.app` directly could then spoof their IP through
+     `X-Forwarded-For`. Then repeat this check.
    Record the result (pass/fail, the IPs seen) for Quinn's review.
 6. **Nameserver switch** (separate go): lower TTLs at Name.com ≥24 h ahead if
    not already 300, then set the two Cloudflare nameservers at Name.com. The
@@ -115,6 +121,17 @@ afterwards; don't commit those changes from a Cloudflare build.
    curl -sI 'https://pulsekegel.com/favicon.png' | grep -iE '^HTTP'   # 200, apex unchanged
    ```
    The Worker's own www branch stays as a backstop for non-asset paths.
+
+## Sitemap freshness (Rev L2)
+
+After this move, `/sitemap.xml` and `/llms.txt` are static files built at
+deploy time. `/api/invalidate-sitemap-cache` is still forwarded to Replit, but
+it **no longer changes the sitemap that visitors and search engines get**.
+A new or edited blog post shows up in the sitemap only after the next Workers
+Builds deploy. So Workers Builds must redeploy on **every push to `main`**,
+including site commits made straight to `main`: keep automatic deployments
+(auto-deploy on push) enabled for the production branch `main`, and check the
+build ran after each push that adds or changes a post.
 
 ## Rollback
 
