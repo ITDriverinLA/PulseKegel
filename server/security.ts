@@ -1,5 +1,6 @@
 import { timingSafeEqual } from "node:crypto";
 import type { NextFunction, Request, RequestHandler, Response } from "express";
+import { getClientIp } from "./clientIp";
 
 type AdminAuthResult = "authorized" | "unauthorized" | "unconfigured";
 
@@ -127,7 +128,8 @@ export function createRateLimiter({
   maxRequests,
   windowMs,
   maxEntries = 10_000,
-  keyGenerator = (req) => req.ip ?? "unknown",
+  // Per real visitor, not req.ip (a Google hop under trust proxy 1); see clientIp.ts.
+  keyGenerator = (req) => getClientIp(req),
 }: RateLimiterOptions): RequestHandler {
   const buckets = new Map<string, { count: number; resetAt: number }>();
   const cleanup = setInterval(
