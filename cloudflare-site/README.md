@@ -60,43 +60,62 @@ afterwards; don't commit those changes from a Cloudflare build.
      the Worker runs, where live returns 404/302 (also accepted).
 5. **REQUIRED pre-cutover check: real client IP behind the Worker (Rev M1).**
    Do this on the `*.workers.dev` preview, **before** the nameserver switch
-   in step 6. Express runs `trust proxy 1` and keys the per-IP rate limits
-   (`/api/analytics`, `/api/weekly-review`) on `req.ip`. The Worker sends
-   `X-Forwarded-For: <CF-Connecting-IP>`. If Replit's front end then appends
-   the Worker's egress IP, `req.ip` becomes a Cloudflare address and every
-   user shares a few rate-limit buckets (dropped analytics, false 429s).
-   This PR does not change the Express trust logic.
-   1. Express does not log `req.ip` today. To see it, Torque adds a tiny,
-      temporary, env-gated diagnostic in his app PR (through Rev): only when
-      an env var such as `LOG_CLIENT_IP_DIAG=1` is set on Replit, log
-      `req.ip` and the raw `X-Forwarded-For` header for `POST /api/analytics`.
-      It is removed again after the check. Nothing is added in this PR.
-   2. Send one harmless request through the preview from **two different
-      networks** (for example home Wi-Fi, and a phone on mobile data), and
-      note each network's public IP (`curl -s https://www.cloudflare.com/cdn-cgi/trace | grep '^ip='`):
-      ```sh
-      curl -s -o /dev/null -w '%{http_code}\n' -X POST \
-        -H 'content-type: application/json' --data '{}' \
-        https://pulsekegel-site.<account>.workers.dev/api/analytics
-      ```
-      (An empty body is rejected before any write.)
-   3. In the Replit logs, compare `req.ip` and the raw XFF for those two
-      requests with the two public IPs. Also send the same request straight
-      to `https://pulse-kegal.replit.app/api/analytics` from one network as a
-      baseline.
-   - **Pass:** `req.ip` is the real client IP for each request, and the two
-     networks show two different `req.ip` values.
-   - **Fail (collapsed):** `req.ip` is a Cloudflare IP or the same value for
-     both networks. **Do not switch nameservers** until a server fix lands
-     through Torque's app PR and Rev's review. The fix: the Worker sends the
-     visitor's IP (`CF-Connecting-IP`) in its own header, together with a
-     shared-secret header, and Express uses that IP for rate limiting only
-     when the secret matches. Callers that reach `pulse-kegal.replit.app`
-     directly cannot supply the secret, so they still cannot spoof their IP.
-     **`trust proxy` must NOT be raised to 2:** anyone calling
-     `replit.app` directly could then spoof their IP through
-     `X-Forwarded-For`. Then repeat this check.
-   Record the result (pass/fail, the IPs seen) for Quinn's review.
+   in step 6.
+   - **Result of the diagnostic (Dec 16, 2026, Wren):** `req.ip` collapses.
+     With `trust proxy 1`, `req.ip` is always one of Replit's Google front-end
+     hops (34.x), even for traffic sent straight to `pulse-kegal.replit.app`.
+     Replit appends **3** hops after the real client:
+     - direct: `X-Forwarded-For = <real client>, 34.117.x, 35.191.x, 34.50.x`
+     - through the Worker: `X-Forwarded-For = <client>, <client again>, <Cloudflare egress 104.22.x>, 34.117.x, 35.191.x, 34.139.x`, and `CF-Connecting-IP` is the real client.
+
+     So the live per-IP rate limits (`/api/analytics`, `/api/weekly-review`,
+     `/api/sync/*`) already share a few Google buckets today, not only behind
+     Cloudflare.
+
+     The temporary `LOG_CLIENT_IP_DIAG` diagnostic from PR #42 did
+     its job and is removed; the env var can be deleted (already removed from
+     Replit).
+   - **Fix (Torque app PR, through Rev):** `server/clientIp.ts` exports
+     `getClientIp(req)`, and every rate limiter keys on it instead of `req.ip`.
+     `trust proxy` stays at 1 and **must NOT be raised to 2**.
+     1. If `PK_PROXY_SECRET` is set on Replit (at least 32 characters) and the
+        request's `x-pk-proxy-secret` header matches it (constant-time), and
+        `x-pk-client-ip` is a valid IP, use `x-pk-client-ip`. The Worker sets
+        these two headers from `CF-Connecting-IP` on proxied requests, after
+        deleting any `x-pk-*` headers the visitor sent.
+     2. Otherwise use the `X-Forwarded-For` entry just before Replit's 3
+        appended hops (index `len - 4`). Client-forged entries sit further
+        left, so they are never picked. For direct traffic this is the real
+        client. Override the hop count with `PK_TRUSTED_HOPS` (integer 1-5)
+        only if Replit's hop count changes.
+     3. Otherwise fall back to `req.ip`.
+        If the secret is missing on either side, requests still work and use
+        step 2, so the Replit and Worker sides can be configured in any order.
+   - **Set the secret (Wren):** generate one random value of at least 32
+     characters and put the same value in three places:
+     - Replit Secrets, and the Production deployment's app secrets, as `PK_PROXY_SECRET`;
+     - the Worker: `cd cloudflare-site && npx wrangler@4 secret put PK_PROXY_SECRET`
+       (or Workers & Pages → the Worker → Settings → Variables and Secrets), then redeploy the Worker.
+   - **Verify on the preview, after the Replit republish and the Worker redeploy:**
+     from **two different networks** (for example home Wi-Fi and a phone on
+     mobile data), send the same harmless request a few times and read the
+     `X-RateLimit-Remaining` response header:
+     ```sh
+     curl -s -D - -o /dev/null -X POST \
+       -H 'content-type: application/json' --data '{}' \
+       https://pulsekegel-site.<account>.workers.dev/api/analytics | grep -i ratelimit
+     ```
+     (An empty body is rejected with 400 before any write; the rate limiter
+     still counts it.)
+     - **Pass:** on each network the remaining count goes down by 1 per
+       request, and the other network's count is unaffected (it starts from
+       its own full bucket, 60 per minute). Also repeat once straight to
+       `https://pulse-kegal.replit.app/api/analytics`; it should count
+       separately per network too.
+     - **Fail:** the second network continues the first network's count
+       (shared bucket), or the count does not move as expected. **Do not
+       switch nameservers**; report back for a fix through Rev.
+       Record the result (pass/fail, the remaining counts seen) for Quinn's review.
 6. **Nameserver switch** (separate go): lower TTLs at Name.com ≥24 h ahead if
    not already 300, then set the two Cloudflare nameservers at Name.com. The
    site is still on Replit at this point. Test email to/from info@.
